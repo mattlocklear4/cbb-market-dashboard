@@ -1,9 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' about:; base-uri 'none'; form-action 'none'"><title>December Totals Lab</title><style>html,body{margin:0;min-height:100%;color:#e9f0f7;background:#0c1420;font:15px/1.55 system-ui,sans-serif}main{max-width:460px;margin:12vh auto;padding:24px}.eyebrow{font-size:11px;letter-spacing:2px;color:#7db7fa;text-transform:uppercase}h1{font-size:30px;margin:6px 0}p{color:#a4b5c7}.panel{margin-top:24px;background:#152131;border:1px solid #304156;border-radius:14px;padding:22px}label{display:block;margin-bottom:8px}input,button{box-sizing:border-box;font:inherit;width:100%;border:1px solid #304156;border-radius:8px;padding:12px;color:#e9f0f7;background:#0c1420}button{margin-top:12px;background:#28476b;cursor:pointer}button:disabled{opacity:.6}#status{color:#e9bf78;min-height:24px}iframe{width:100%;height:calc(100dvh - 48px);border:0;display:block}#toolbar{display:flex;align-items:center;justify-content:space-between;padding:6px 14px;background:#152131;border-bottom:1px solid #304156;font-size:12px;color:#a4b5c7}#toolbar button{width:auto;padding:6px 12px;margin:0} [hidden]{display:none!important}</style></head><body><main id="login"><div class="eyebrow">Private research</div><h1>December Totals Lab</h1><p>Unlock the latest encrypted dashboard. Your password stays in this browser tab and is not sent to the server.</p><form id="unlock" class="panel"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required minlength="16"><button id="submit">Unlock dashboard</button><p id="status" role="status" aria-live="polite"></p></form></main><div id="toolbar" hidden><span id="fresh">Private dashboard</span><div><button id="reload">Refresh</button> <button id="lock">Lock</button></div></div><iframe id="dashboard" title="Private totals research dashboard" sandbox="allow-scripts" hidden></iframe><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://srwpfmzoqorhrswoupws.supabase.co; frame-src 'self' about:; base-uri 'none'; form-action 'none'"><title>December Totals Lab</title><style>html,body{margin:0;min-height:100%;color:#e9f0f7;background:#0c1420;font:15px/1.55 system-ui,sans-serif}main{max-width:460px;margin:12vh auto;padding:24px}.eyebrow{font-size:11px;letter-spacing:2px;color:#7db7fa;text-transform:uppercase}h1{font-size:30px;margin:6px 0}p{color:#a4b5c7}.panel{margin-top:24px;background:#152131;border:1px solid #304156;border-radius:14px;padding:22px}label{display:block;margin-bottom:8px}input,button{box-sizing:border-box;font:inherit;width:100%;border:1px solid #304156;border-radius:8px;padding:12px;color:#e9f0f7;background:#0c1420}button{margin-top:12px;background:#28476b;cursor:pointer}button:disabled{opacity:.6}#status{color:#e9bf78;min-height:24px}iframe{width:100%;height:calc(100dvh - 48px);border:0;display:block}#toolbar{display:flex;align-items:center;justify-content:space-between;padding:6px 14px;background:#152131;border-bottom:1px solid #304156;font-size:12px;color:#a4b5c7}#toolbar button{width:auto;padding:6px 12px;margin:0} [hidden]{display:none!important}</style></head><body><main id="login"><div class="eyebrow">Private research</div><h1>December Totals Lab</h1><p>Unlock the latest encrypted dashboard. Your password stays in this browser tab. Direct FanMatch imports use a separately derived authorization credential.</p><form id="unlock" class="panel"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required minlength="16"><button id="submit">Unlock dashboard</button><p id="status" role="status" aria-live="polite"></p></form></main><div id="toolbar" hidden><span id="fresh">Private dashboard</span><div><button id="reload">Refresh</button> <button id="lock">Lock</button></div></div><iframe id="dashboard" title="Private totals research dashboard" sandbox="allow-scripts" hidden></iframe><script>
 'use strict';
 const $=id=>document.getElementById(id),decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-let password=null,latest=null,busy=false,timer=null;
+let password=null,latest=null,busy=false,timer=null,importBusy=false;
 async function refresh(){
- if(busy||!password)return;busy=true;
+ if(busy||importBusy||!password)return;busy=true;
  try{
   const res=await fetch('snapshot.json',{cache:'no-store',credentials:'omit'});
   if(!res.ok)throw new Error('No published snapshot available');
@@ -23,6 +23,26 @@ async function refresh(){
   else{$('status').textContent='Unable to unlock. Check the password or whether a snapshot has been published.';password=null}
  }finally{busy=false;$('submit').disabled=false}
 }
+window.addEventListener('message',async event=>{
+ const frame=$('dashboard');
+ if(event.source!==frame.contentWindow||event.origin!=='null'||!password||!latest||frame.hidden||event.data?.type!=='fanmatch-import')return;
+ const id=event.data.id,payload=event.data.payload,source=event.source;
+ if(typeof id!=='string'||typeof payload!=='string'||payload.length>65000)return;
+ const reply=(ok,data)=>source.postMessage({type:'fanmatch-receipt',id,ok,...data},'*');
+ if(importBusy){reply(false,{error:'An import is already in progress'});return}
+ importBusy=true;const current=password;
+ try{
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(current),'PBKDF2',false,['deriveBits']);
+  const key=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('cbb-fanmatch-import-v1'),iterations:600000,hash:'SHA-256'},material,256);
+  const credential=Array.from(new Uint8Array(key),b=>b.toString(16).padStart(2,'0')).join('');
+  if(password!==current)throw Error('Dashboard locked; unlock and retry');
+  const res=await fetch('https://srwpfmzoqorhrswoupws.supabase.co/functions/v1/cbb-market-fanmatch-inbox',{method:'POST',credentials:'omit',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify({action:'import',payload}),signal:AbortSignal.timeout(25000)});
+  const data=await res.json();
+  if(!res.ok||!data.id||!data.received_at)throw Error(data.error||'Server did not confirm save');
+  reply(true,{receipt:data});
+ }catch(e){reply(false,{error:e.message||'Import failed'});}
+ finally{importBusy=false;}
+});
 $('unlock').addEventListener('submit',e=>{e.preventDefault();if(!globalThis.crypto?.subtle){$('status').textContent='Secure HTTPS is required.';return}password=$('password').value;$('submit').disabled=true;$('status').textContent='Unlocking…';refresh()});
 $('reload').addEventListener('click',refresh);
 $('lock').addEventListener('click',()=>{password=null;latest=null;clearInterval(timer);timer=null;$('dashboard').srcdoc='';$('dashboard').hidden=true;$('toolbar').hidden=true;$('login').hidden=false;$('password').value='';$('password').focus()});
