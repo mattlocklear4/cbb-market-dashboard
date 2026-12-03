@@ -30,7 +30,7 @@ window.addEventListener('message',async event=>{
  if(msg?.type==='slate-view-get'){event.source.postMessage({type:'slate-view-restore',view:slateView},'*');return}
  if(msg?.type==='slate-view-set'){
   const v=msg.view;
-  if(v&&['overview','slate','results','edge','sides','conference','fanmatch','movement','process'].includes(v.tab)&&['today','tomorrow','yesterday','all','custom'].includes(v.preset)&&(v.preset!=='custom'||typeof v.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.date)))slateView={tab:v.tab,preset:v.preset,date:v.preset==='custom'?v.date:''};
+  if(v&&['overview','slate','results','edge','sides','conference','fanmatch','movement','process'].includes(v.tab)&&['today','tomorrow','yesterday','all','custom'].includes(v.preset)&&(v.preset!=='custom'||typeof v.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.date))){const validResults=['all','today','yesterday','custom'].includes(v.resultsPreset)&&(v.resultsPreset!=='custom'||typeof v.resultsDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.resultsDate));slateView={tab:v.tab,preset:v.preset,date:v.preset==='custom'?v.date:'',resultsPreset:validResults?v.resultsPreset:'all',resultsDate:validResults&&v.resultsPreset==='custom'?v.resultsDate:''};}
   return;
  }
  if(msg?.type!=='fanmatch-import')return;
